@@ -1,0 +1,899 @@
+{
+  "info": {
+    "name": "Transcript API",
+    "description": "Postman collection for the MUST Academic Registrar Transcript Request API (SWE2106 Etivity 5).\n\nHOW TO RUN: start the server (npm run dev), then right-click the collection > Run collection. The data now lives in the Supabase database. Each run uses random student numbers, so the collection can be re-run without restarting. Requests must run in order: 01 saves {{requestId}} which later requests use.\n\nEvery request is labelled SUCCESS CASE or INVALID CASE with the expected status code.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "serverUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api/v1/transcript-requests",
+      "type": "string"
+    },
+    {
+      "key": "requestId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "cancelId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "studentNumber",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "studentNumber2",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Health check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Body says ok\", () => pm.expect(pm.response.json().status).to.eql(\"ok\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{serverUrl}}/health",
+          "host": [
+            "{{serverUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Confirms the server is up. Expected: 200 with success true."
+      }
+    },
+    {
+      "name": "01 Create request - valid",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// fresh student numbers each run, so the collection can be re-run against the live database",
+              "pm.collectionVariables.set('studentNumber', '2023/BSE/' + Math.floor(100 + Math.random() * 900));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.test(\"Starts as submitted\", () => pm.expect(pm.response.json().data.status).to.eql(\"submitted\"));",
+              "pm.test(\"History has 1 entry\", () => pm.expect(pm.response.json().data.history.length).to.eql(1));",
+              "pm.collectionVariables.set(\"requestId\", pm.response.json().data.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        },
+        "description": "SUCCESS CASE. Sends a fully valid transcript request. Expected: 201 Created, status 'submitted'. The test script saves the new id into the collection variable requestId so later requests can use it.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"studentNumber\": \"{{studentNumber}}\",\n  \"fullName\": \"Akello Grace\",\n  \"email\": \"grace.akello@must.ac.ug\",\n  \"program\": \"BSc Software Engineering\",\n  \"studentStatus\": \"finalist\",\n  \"type\": \"official\",\n  \"copies\": 2,\n  \"deliveryMethod\": \"pickup\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "02 Create request - duplicate",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Error code\", () => pm.expect(pm.response.json().error.code).to.eql(\"DUPLICATE_REQUEST\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        },
+        "description": "INVALID CASE. Same student and same type as request 01 while it is still open. Expected: 409 DUPLICATE_REQUEST.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"studentNumber\": \"{{studentNumber}}\",\n  \"fullName\": \"Akello Grace\",\n  \"email\": \"grace.akello@must.ac.ug\",\n  \"program\": \"BSc Software Engineering\",\n  \"studentStatus\": \"finalist\",\n  \"type\": \"official\",\n  \"copies\": 2,\n  \"deliveryMethod\": \"pickup\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "03 Create request - invalid data",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code\", () => pm.expect(pm.response.json().error.code).to.eql(\"VALIDATION_ERROR\"));",
+              "pm.test(\"Details list returned\", () => pm.expect(pm.response.json().error.details.length).to.be.above(0));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        },
+        "description": "INVALID CASE. Bad email, copies = 9 (max 5) and program missing. Expected: 400 VALIDATION_ERROR with a details list.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"studentNumber\": \"2023/BSE/046\",\n  \"fullName\": \"Test User\",\n  \"email\": \"not-an-email\",\n  \"studentStatus\": \"finalist\",\n  \"type\": \"official\",\n  \"copies\": 9,\n  \"deliveryMethod\": \"pickup\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "04 Create request - malformed JSON",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_JSON\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        },
+        "description": "INVALID CASE. The body is broken JSON (unclosed). Expected: 400 INVALID_JSON, handled by the global error handler.",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"studentNumber\": \"2023/BSE/047\", \"fullName\": ",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "05 List all requests",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Count >= 1\", () => pm.expect(pm.response.json().count).to.be.at.least(1));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        },
+        "description": "SUCCESS CASE. Returns every transcript request with a count. Expected: 200, count >= 1."
+      }
+    },
+    {
+      "name": "06 List - filter by status",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"All submitted\", () => pm.response.json().data.forEach(r => pm.expect(r.status).to.eql(\"submitted\")));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}?status=submitted",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "submitted"
+            }
+          ]
+        },
+        "description": "SUCCESS CASE. Filters by query parameter ?status=submitted. Expected: 200 and every item has status submitted."
+      }
+    },
+    {
+      "name": "07 Get one request",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Correct id\", () => pm.expect(pm.response.json().data.id).to.eql(pm.collectionVariables.get(\"requestId\")));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}"
+          ]
+        },
+        "description": "SUCCESS CASE. Fetches the request created in 01 by its id. Expected: 200."
+      }
+    },
+    {
+      "name": "08 Get one - not found",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/fake-id",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "fake-id"
+          ]
+        },
+        "description": "INVALID CASE. Id does not exist. Expected: 404 NOT_FOUND."
+      }
+    },
+    {
+      "name": "09 Status - move to under_review",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Now under_review\", () => pm.expect(pm.response.json().data.status).to.eql(\"under_review\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "SUCCESS CASE. Registrar starts review (submitted -> under_review). Expected: 200.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"under_review\",\n  \"note\": \"Review started\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "10 Status - invalid jump",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Error code\", () => pm.expect(pm.response.json().error.code).to.eql(\"INVALID_TRANSITION\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "INVALID CASE. Tries under_review -> issued, skipping approval. Expected: 422 INVALID_TRANSITION.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"issued\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "11 Status - reject without note",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "INVALID CASE. Rejecting requires a note. Expected: 400 VALIDATION_ERROR.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"rejected\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "12 Status - unknown value",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "INVALID CASE. 'banana' is not a valid status. Expected: 400 VALIDATION_ERROR.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"banana\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "13 Cancel - too late",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Error code\", () => pm.expect(pm.response.json().error.code).to.eql(\"NOT_CANCELLABLE\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}"
+          ]
+        },
+        "description": "INVALID CASE. Only 'submitted' requests can be cancelled; this one is under_review. Expected: 422 NOT_CANCELLABLE."
+      }
+    },
+    {
+      "name": "14 Status - approve without checks",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Error code\", () => pm.expect(pm.response.json().error.code).to.eql(\"APPROVAL_CRITERIA_NOT_MET\"));",
+              "pm.test(\"Lists 3 failed checks\", () => pm.expect(pm.response.json().error.details.length).to.eql(3));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "INVALID CASE. Approving requires the registrar to confirm identityVerified, feesCleared and eligible. No checks sent. Expected: 422 APPROVAL_CRITERIA_NOT_MET.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"approved\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "15 Status - approve with a failed check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Names the failed check\", () => pm.expect(pm.response.json().error.details.join()).to.include(\"feesCleared\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "INVALID CASE. feesCleared is false, so approval is refused. Expected: 422 APPROVAL_CRITERIA_NOT_MET listing feesCleared.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"approved\",\n  \"checks\": {\n    \"identityVerified\": true,\n    \"feesCleared\": false,\n    \"eligible\": true\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "16 Status - approve (all checks pass)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Now approved\", () => pm.expect(pm.response.json().data.status).to.eql(\"approved\"));",
+              "pm.test(\"Checks stored in history\", () => { const h = pm.response.json().data.history; pm.expect(h[h.length-1].checks.feesCleared).to.eql(true); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "SUCCESS CASE. under_review -> approved with all three checks true. Expected: 200. The checks are saved in the history entry as an audit trail.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"approved\",\n  \"checks\": {\n    \"identityVerified\": true,\n    \"feesCleared\": true,\n    \"eligible\": true\n  },\n  \"note\": \"All checks passed\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "17 Status - issue",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"History has 4 entries\", () => pm.expect(pm.response.json().data.history.length).to.eql(4));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "SUCCESS CASE. approved -> issued (final state). Expected: 200 and a full history trail.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"issued\",\n  \"note\": \"Ready for pickup\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "18 Status - change after issued",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/{{requestId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{requestId}}",
+            "status"
+          ]
+        },
+        "description": "INVALID CASE. Issued is final, no further transitions. Expected: 422 INVALID_TRANSITION.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"under_review\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "19 Create - continuing student wants official",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('studentNumber2', '2024/BSE/' + Math.floor(100 + Math.random() * 900));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Error code\", () => pm.expect(pm.response.json().error.code).to.eql(\"NOT_ELIGIBLE\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        },
+        "description": "INVALID CASE (business rule). Official transcripts are for finalists only; a continuing student asking for 'official' is refused. Expected: 422 NOT_ELIGIBLE.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"studentNumber\": \"{{studentNumber2}}\",\n  \"fullName\": \"Namutebi Ruth\",\n  \"email\": \"ruth.namutebi@must.ac.ug\",\n  \"program\": \"BSc Software Engineering\",\n  \"studentStatus\": \"continuing\",\n  \"type\": \"official\",\n  \"copies\": 2,\n  \"deliveryMethod\": \"pickup\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "20 Create - continuing student, unofficial (success)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"cancelId\", pm.response.json().data.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        },
+        "description": "SUCCESS CASE. A continuing student requests an unofficial (provisional) transcript. Expected: 201. Saves the id as cancelId for request 21.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"studentNumber\": \"{{studentNumber2}}\",\n  \"fullName\": \"Namutebi Ruth\",\n  \"email\": \"ruth.namutebi@must.ac.ug\",\n  \"program\": \"BSc Software Engineering\",\n  \"studentStatus\": \"continuing\",\n  \"type\": \"unofficial\",\n  \"copies\": 2,\n  \"deliveryMethod\": \"pickup\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "21 Cancel - while submitted",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/{{cancelId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{cancelId}}"
+          ]
+        },
+        "description": "SUCCESS CASE. Cancelling a request that is still 'submitted'. Expected: 204 No Content."
+      }
+    }
+  ]
+}
